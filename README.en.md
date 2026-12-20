@@ -1,0 +1,155 @@
+# dsh-mineru-ebook
+
+A native **DeepSeek Harness (DSH)** tool that parses a local PDF with **MinerU** and delivers a real e-book through **Calibre**.
+
+**EPUB is the default** because it is a reflowable, open, modern standard that works across WeChat Read, WPS PDF, Calibre, Apple Books, Kobo, and other readers. Legacy **MOBI** remains available with `format: "mobi"`; `format: "both"` builds both formats from one parse.
+
+[中文说明](./README.md)
+
+MinerU's API itself returns Markdown/JSON (optionally docx/html/latex), not EPUB or MOBI. This plugin adds the final e-book conversion step and exposes it as the DSH background tool `mineru_pdf_to_ebook`.
+
+## Features
+
+- Native DSH background jobs (`mineru-ebook-<id>`), with progress and results visible through `job_output`/`job_list`.
+- Automatic MinerU backend selection: precise official v4 API when `MINERU_API_KEY` is configured; otherwise the free tokenless lightweight Agent API.
+- Reflowable EPUB by default, optional MOBI6 + KF8 hybrid, or both from one parse.
+- Original Markdown, sanitized HTML, and downloaded images/artifacts kept under `<name>_mineru/`.
+- Verified staged outputs: EPUB requires ZIP/`mimetype`/`META-INF/container.xml`/OPF; MOBI requires a recognized `BOOKMOBI` or `TEXtREAd` header. Existing outputs are replaced atomically only with `overwrite: true` and are restored if publishing fails.
+- Safe result handling: signed uploads without embedding credentials in URLs, bounded streaming downloads, path-safe ZIP extraction, allowlisted HTML sanitization, and local-only raster images.
+- API tokens are only placed in the MinerU Authorization header; they are never logged or written to results.
+
+## Requirements
+
+- DSH `^0.3.0-rc.4` (developed and tested on 0.3.0-rc.4).
+- Node.js `^22.19.0 || >=24.0.0` (DSH supplies its runtime).
+- Calibre with `ebook-convert` (Windows: Calibre Portable; Linux/macOS: install normally).
+- Optional `MINERU_API_KEY` for precise parsing.
+
+Windows received the end-to-end validation. The executable lookup contains POSIX branches, but Linux/macOS were not exercised in this release.
+
+## Install
+
+```powershell
+git clone https://github.com/CiviiShit/dsh-mineru-ebook.git
+cd dsh-mineru-ebook
+npm.cmd ci --ignore-scripts --omit=dev --no-audit --no-fund
+```
+
+Add the cloned directory as a local plugin from **Plugins** in DSH and enable it.
+
+Install [Calibre Portable](https://calibre-ebook.com/download_portable) and place it at `%USERPROFILE%\.dsh\mineru-ebook`, or point `MINERU_EBOOK_CALIBRE` at `ebook-convert.exe` (or its directory). The plugin also searches its portable layout, common install locations, and `PATH`.
+
+Optional precise API token:
+
+```powershell
+setx MINERU_API_KEY "your_MinerU_token"
+```
+
+Restart DSH completely after setting it. The plugin also checks a DSH credential reference with the same name first.
+
+## Use
+
+Ask in chat, for example:
+
+> Convert `D:\books\paper.pdf` to an e-book in `D:\books\ebooks`; title "Paper", language en.
+
+EPUB is produced when no format is specified. Say "output MOBI" or "both EPUB and MOBI" to select another format. The tool parameter is `format: "epub" | "mobi" | "both"`.
+
+### Parameters
+
+| Parameter | Default | Meaning |
+| --- | --- | --- |
+| `file_path` | required | Local PDF path; relative paths use the session working directory |
+| `format` | `epub` | `epub`, legacy `mobi`, or `both` from one MinerU parse |
+| `output_dir` | PDF directory | Directory for the e-book and `<name>_mineru/` assets |
+| `mode` | `auto` | `auto`, `precision`, or `lightweight` MinerU API |
+| `model` | `vlm` | `vlm` or `pipeline` for precise parsing only |
+| `language` | parse `ch`, metadata `und` | Parsing hint and e-book metadata language; set `en` explicitly for English PDFs |
+| `ocr` | `false` | OCR switch (precise API) |
+| `formula` / `table` | `true` | Formula/table recognition switches |
+| `pages` | unset | Precise: `1-5,8`; lightweight: `5` or `1-10` |
+| `title` | PDF stem | E-book title |
+| `overwrite` | `false` | Atomically replace existing outputs and asset directory |
+
+If `language` is omitted, parsing uses `ch` (Chinese/English mix) while metadata stays `und`, avoiding mislabelling English books as Chinese. Family hints such as `latin` affect parsing only and keep metadata undetermined.
+
+### Output
+
+```text
+<output_dir>/
+├─ <name>.epub                  # default; .mobi for format=mobi; both files for format=both
+└─ <name>_mineru/
+   ├─ full.md                   # MinerU Markdown
+   ├─ full.html                 # sanitized Calibre input
+   ├─ images/                   # precise API only
+   └─ layout.json / *.json      # precise API artifacts
+```
+
+The Calibre version used for validation emits a reflowable EPUB 2.0 package by default for broad compatibility. `mobi` is a hybrid MOBI6 + KF8 file. Existing outputs are never overwritten unless `overwrite: true`.
+
+## MinerU modes and data flow
+
+| | Precise API | Tokenless Agent lightweight API |
+| --- | --- | --- |
+| Auth | `MINERU_API_KEY` required | None; IP rate-limited |
+| Flow | `POST /api/v4/file-urls/batch` → signed `PUT` → poll batch results | `POST /api/v1/agent/parse/file` → signed `PUT` → poll `/api/v1/agent/parse/{task_id}` |
+| Result | ZIP with `full.md`, JSON, images | Markdown CDN URL only |
+| Current documented limits | 200 MB, 600 pages | 10 MB, 20 pages, text only |
+
+`auto` uses precise parsing when a token is present; otherwise it uses the lightweight API. Files over 10 MB without a token are rejected before upload. Page-limit errors from MinerU advise configuring a token, narrowing `pages`, or splitting the PDF. Limits may change; see the [official MinerU API documentation](https://mineru.net/apiManage/docs).
+
+**Privacy:** the local PDF is uploaded in full to MinerU's third-party cloud service for parsing, including on the tokenless path. This is not an offline parser. Do not submit confidential documents without checking your organization's policy.
+
+## Intended listening workflows
+
+For WeChat Read, WPS PDF, or general readers, choose EPUB unless an old device requires MOBI. Both formats contain reflowable text, but EPUB has modern navigation/accessibility semantics and is not a legacy Kindle-only format. Amazon stopped accepting MOBI for new e-book publication and recommends EPUB, DOCX, or KPF; see [Amazon KDP's MOBI FAQ](https://kdp.amazon.com/en_US/help/topic/GULSQMHU5MNH4EZM).
+
+Read-aloud support is controlled by the reading app and account, not by changing `.mobi` to `.epub`. In particular, WeChat Read can import both formats, but AI read-aloud for imported books may require its paid membership and varies by app version. Test one small book in your own account before relying on it.
+
+## Verified scope and limitations
+
+Validated locally on Windows, 2026-12-20:
+
+- A real tokenless run parsed MinerU's official sample PDF (336,919 bytes), downloaded Markdown, converted it through Calibre, and delivered a ~95 KB reflowable EPUB. Calibre recognized its title and English metadata; converting the EPUB back to text succeeded (~46k characters, with an abstract and table content readable).
+- A `format: "both"` run delivered valid `.epub` and `.mobi` files from one parse; metadata was readable for both, and the MOBI had `BOOKMOBI` plus a KF8 boundary.
+- Unit tests cover default EPUB selection, summary ordering, readable failures, overwrite protection, raw HTML sanitization, image-path restrictions, and archive safety/size limits.
+
+Not verified:
+
+- The precise API branch has not been exercised with a real account token, so image downloads, OCR, and quota behavior are untested online. Start with a small image-bearing PDF after adding your token.
+- Import into the actual WeChat Read client and its TTS membership behavior are outside this plugin; generated files follow standard EPUB/MOBI containers but reader-specific rendering may vary.
+- Lightweight output is text only. Formulas stay as MinerU's LaTeX source rather than typeset math; complex layouts can differ across readers. Scanned PDFs without a text layer need OCR from the precise API.
+
+## Prior art in the DSH ecosystem
+
+As of 2026-12-20, searches of the public DSH plugin indexes, npm, and GitHub found no public DSH plugin with the same end-to-end scope: parsing a local PDF through MinerU and directly delivering an importable EPUB/MOBI e-book.
+
+Adjacent projects serve different jobs:
+
+- [Yurzi/dsh-pdf-mineru](https://github.com/Yurzi/dsh-pdf-mineru) — mature MinerU-backed PDF reading/evidence tools for agents, not e-book file export.
+- [Lee-Hilex/dsh-mineru](https://github.com/Lee-Hilex/dsh-mineru) — multi-format document parsing to structured Markdown, not EPUB/MOBI output.
+- `dsh-reading` / `dsh-read` — readers for existing books, not PDF-to-e-book converters.
+
+This is a search conclusion, not a guarantee that no similar project exists anywhere. Issues pointing to earlier related work are welcome.
+
+## Development
+
+```powershell
+npm.cmd ci --ignore-scripts --audit=false --fund=false
+npm.cmd test
+```
+
+The Host bundle is plain ESM with no build step. `index.js` registers the native tool and job; `lib/mineru.js`, `lib/zip.js`, `lib/render.js`, `lib/calibre.js`, and `lib/pipeline.js` implement the bounded conversion pipeline.
+
+Environment variables:
+
+- `MINERU_API_KEY` — precise API token (optional).
+- `MINERU_EBOOK_CALIBRE` — `ebook-convert.exe` or its directory; legacy `MINERU_MOBI_CALIBRE` and `CALIBRE_EBOOK_CONVERT` are accepted.
+- `MINERU_EBOOK_POLL_INTERVAL_MS` (3000), `MINERU_EBOOK_POLL_TIMEOUT_MS` (1800000), `MINERU_EBOOK_REQUEST_TIMEOUT_MS` (60000), `MINERU_EBOOK_UPLOAD_TIMEOUT_MS` (900000), `MINERU_EBOOK_DOWNLOAD_TIMEOUT_MS` (600000).
+- Legacy `MINERU_MOBI_*` names are still read as fallbacks.
+
+## License
+
+[MIT](./LICENSE) © 2026 dsh-mineru-ebook contributors.
+
+This project is not affiliated with MinerU, Calibre, Tencent, or WeChat Read. Those names identify compatible formats/services and third-party dependencies only.

@@ -1,0 +1,61 @@
+{
+  "name": "dsh-mineru-ebook",
+  "version": "0.1.0",
+  "description": "DeepSeek Harness plugin: parse local PDFs with MinerU and deliver reflowable EPUB (default) or MOBI e-books through Calibre.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "lib",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "README.en.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": "^22.19.0 || >=24.0.0",
+    "dsh": "^0.3.0-rc.4"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh-plugin",
+    "mineru",
+    "pdf",
+    "epub",
+    "mobi",
+    "calibre",
+    "ebook"
+  ],
+  "author": "CiviiShit",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/CiviiShit/dsh-mineru-ebook.git"
+  },
+  "homepage": "https://github.com/CiviiShit/dsh-mineru-ebook#readme",
+  "bugs": {
+    "url": "https://github.com/CiviiShit/dsh-mineru-ebook/issues"
+  },
+  "dependencies": {
+    "markdown-it": "14.1.0",
+    "sanitize-html": "2.19.0",
+    "yauzl": "3.4.0"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

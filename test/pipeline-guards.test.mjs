@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test from 'node:test'
+import { calibreLanguage } from '../lib/calibre.js'
+import { convertPdfToEbook, DEFAULT_EBOOK_FORMAT, formatResultSummary } from '../lib/pipeline.js'
+
+test('precision mode fails fast without a token and writes nothing', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'mineru-ebook-guard-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const pdf = join(directory, 'sample.pdf')
+  await writeFile(pdf, '%PDF-1.4\n% test fixture\n')
+  await assert.rejects(
+    convertPdfToEbook({ filePath: pdf, mode: 'precision', apiKey: undefined }),
+    (error) => error?.code === 'MINERU_TOKEN_REQUIRED',
+  )
+  assert.deepEqual(await import('node:fs/promises').then((fs) => fs.readdir(directory)), ['sample.pdf'])
+})
+
+test('rejects non-PDF inputs before any network or filesystem work', async () => {
+  await assert.rejects(
+    convertPdfToEbook({ filePath: 'notes.txt', mode: 'lightweight' }),
+    (error) => error?.code === 'UNSUPPORTED_FILE',
+  )
+})
+
+test('does not overwrite existing outputs unless overwrite is true', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'mineru-ebook-overwrite-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const pdf = join(directory, 'book.pdf')
+  await writeFile(pdf, '%PDF-1.4\n')
+  await writeFile(join(directory, 'book.epub'), 'existing output')
+  await assert.rejects(
+    convertPdfToEbook({ filePath: pdf, mode: 'lightweight' }),
+    (error) => error?.code === 'OUTPUT_EXISTS',
+  )
+})
+
+test('EPUB is the default output format', () => {
+  assert.equal(DEFAULT_EBOOK_FORMAT, 'epub')
+})
+
+test('summary includes delivered e-book paths in requested order', () => {
+  const text = formatResultSummary({
+    outputs: [
+      { format: 'epub', path: 'D:\\books\\paper.epub', bytes: 4096 },
+      { format: 'mobi', path: 'D:\\books\\paper.mobi', bytes: 2048 },
+    ],
+    markdownPath: 'D:\\books\\paper_mineru\\full.md',
+    htmlPath: 'D:\\books\\paper_mineru\\full.html',
+    assetsDir: 'D:\\books\\paper_mineru',
+    mode: 'precision',
+    model: 'vlm',
+    pages: 12,
+    imagesUsed: 3,
+    imagesUnavailable: 0,
+    warnings: [],
+  })
+  assert.match(text, /EPUB ready: D:\\books\\paper\.epub \(4\.0 KB\)/)
+  assert.match(text, /MOBI ready: D:\\books\\paper\.mobi \(2\.0 KB\)/)
+  assert.ok(text.indexOf('EPUB ready') < text.indexOf('MOBI ready'))
+  assert.match(text, /HTML: D:\\books\\paper_mineru\\full\.html/)
+  assert.match(text, /precise API \(vlm\)/)
+  assert.match(text, /Source pages: 12/)
+})
+
+test('e-book metadata does not assume Chinese or English when the language hint is omitted or family-only', () => {
+  assert.equal(calibreLanguage(undefined), 'und')
+  assert.equal(calibreLanguage('ch'), 'zh')
+  assert.equal(calibreLanguage('chinese_cht'), 'zh_TW')
+  assert.equal(calibreLanguage('en'), 'en')
+  assert.equal(calibreLanguage('japan'), 'ja')
+  assert.equal(calibreLanguage('korean'), 'ko')
+  assert.equal(calibreLanguage('latin'), 'und')
+  assert.equal(calibreLanguage('cyrillic'), 'und')
+})
