@@ -1,7 +1,7 @@
 {
   "meta": {
-    "title": "MinerU PDF to EPUB",
-    "description": "Uploads a local PDF to MinerU's cloud for parsing, then uses Calibre to build a reflowable EPUB by default (legacy MOBI optional), keeping Markdown and downloaded images on disk. Uses the precise official API when MINERU_API_KEY is configured; otherwise the free lightweight API handles PDFs up to 10 MB and 20 pages with text only.",
+    "title": "MinerU PDF & Word to EPUB",
+    "description": "Uploads a local PDF or Word document to MinerU's cloud for parsing, then uses Calibre to build a reflowable EPUB by default (legacy MOBI optional), keeping Markdown and downloaded images on disk. DOCX works with both APIs; legacy DOC needs MINERU_API_KEY. Without a token, the free lightweight API handles up to 10 MB with text only.",
     "detail": "docs/DETAIL.en.md"
   }
 }

@@ -1,8 +1,8 @@
-/** dsh-mineru-ebook: a native DSH tool that turns local PDFs into EPUB (default) or MOBI e-books through MinerU. */
+/** dsh-mineru-ebook: a native DSH tool that turns local PDF and Word documents into EPUB (default) or MOBI e-books through MinerU. */
 
 import { basename } from 'node:path'
 import { normalizeError } from './lib/errors.js'
-import { convertPdfToEbook, DEFAULT_EBOOK_FORMAT, EBOOK_FORMAT_CHOICES, formatResultSummary } from './lib/pipeline.js'
+import { convertDocumentToEbook, DEFAULT_EBOOK_FORMAT, EBOOK_FORMAT_CHOICES, formatResultSummary } from './lib/pipeline.js'
 
 export const name = 'dsh-mineru-ebook'
 export const inject = ['tools']
@@ -12,7 +12,7 @@ const TOOL_PARAMETERS = {
   properties: {
     file_path: {
       type: 'string',
-      description: 'Path to the local PDF. Relative paths resolve against the current session working directory.',
+      description: 'Path to a local PDF, DOCX, or legacy DOC Word document. Relative paths resolve against the current session working directory. DOCX works with both parsing APIs; legacy DOC requires MINERU_API_KEY and the precise API.',
     },
     format: {
       type: 'string',
@@ -21,7 +21,7 @@ const TOOL_PARAMETERS = {
     },
     output_dir: {
       type: 'string',
-      description: 'Directory for the e-book and <name>_mineru assets. Defaults to the PDF directory; relative paths resolve against the session working directory.',
+      description: 'Directory for the e-book and <name>_mineru assets. Defaults to the source document directory; relative paths resolve against the session working directory.',
     },
     mode: {
       type: 'string',
@@ -51,11 +51,11 @@ const TOOL_PARAMETERS = {
     },
     pages: {
       type: 'string',
-      description: 'Optional 1-based page selection. Precise API accepts comma/range syntax like "1-5,8"; lightweight accepts only "5" or "1-10".',
+      description: 'Optional 1-based PDF page selection. Precise API accepts comma/range syntax like "1-5,8"; lightweight accepts only "5" or "1-10". Not supported for Word inputs.',
     },
     title: {
       type: 'string',
-      description: 'E-book title; defaults to the PDF filename without its extension.',
+      description: 'E-book title; defaults to the source filename without its extension.',
     },
     overwrite: {
       type: 'boolean',
@@ -90,7 +90,7 @@ function validateToolArgs(args) {
     }
   }
   if (typeof args.file_path !== 'string' || args.file_path.trim().length === 0) {
-    throw new Error('file_path is required and must be a non-empty path to a local PDF')
+    throw new Error('file_path is required and must be a non-empty path to a local PDF, DOCX, or DOC document')
   }
   const format = optionalString(args, 'format') ?? DEFAULT_EBOOK_FORMAT
   if (!EBOOK_FORMAT_CHOICES.includes(format)) throw new Error('format must be epub, mobi, or both')
@@ -142,7 +142,7 @@ async function resolveMineruToken(ctx) {
 function createTool(ctx) {
   return {
     name: 'mineru_pdf_to_ebook',
-    description: 'Parse a local PDF with MinerU and deliver an e-book on disk. EPUB, a reflowable modern standard recommended for WeChat Read and general readers, is the default; legacy MOBI or both formats can be requested. Runs as a native DSH background job and reports e-book, Markdown, HTML, and asset paths. The local PDF is uploaded to MinerU\'s cloud for parsing. With MINERU_API_KEY configured it uses the precise official v4 API (images, up to 200 MB/600 pages); without a token it falls back to the free tokenless lightweight API (Markdown only, up to 10 MB/20 pages).',
+    description: 'Parse a local PDF or Word document (DOCX, or legacy DOC with a token) with MinerU and deliver an e-book on disk. EPUB, a reflowable modern standard recommended for WeChat Read and general readers, is the default; legacy MOBI or both formats can be requested. Runs as a native DSH background job and reports e-book, Markdown, HTML, and asset paths. The local document is uploaded to MinerU\'s cloud for parsing. With MINERU_API_KEY configured it uses the precise official v4 API (images, up to 200 MB/600 pages for PDFs); without a token it falls back to the free tokenless lightweight API, which accepts PDF and DOCX (Markdown only, up to 10 MB; 20 pages for PDFs). Legacy .doc requires a token.',
     parameters: TOOL_PARAMETERS,
     output: {
       schema: {
@@ -156,7 +156,7 @@ function createTool(ctx) {
       },
       render: (_args, value) => [{
         type: 'text',
-        text: `Started native DSH job ${value.job_id}. MinerU will parse the PDF, Calibre will build the requested e-book, and the job result will list the delivered files.`,
+        text: `Started native DSH job ${value.job_id}. MinerU will parse the document, Calibre will build the requested e-book, and the job result will list the delivered files.`,
       }],
       presentationMeta: (_args, value) => ({ job_id: value.job_id, state: value.state }),
     },
@@ -181,7 +181,7 @@ function createTool(ctx) {
       const controller = new AbortController()
       const cwd = agent.session.header?.cwd || process.cwd()
       const formatLabel = args.format === 'both' ? 'EPUB + MOBI' : args.format.toUpperCase()
-      const label = `MinerU PDF to ${formatLabel}: ${basename(args.file_path)}`
+      const label = `MinerU document to ${formatLabel}: ${basename(args.file_path)}`
       const jobId = jobs.start({
         kind: 'mineru-ebook',
         label,
@@ -191,7 +191,7 @@ function createTool(ctx) {
           const done = (async () => {
             try {
               const apiKey = await resolveMineruToken(ctx)
-              const result = await convertPdfToEbook({
+              const result = await convertDocumentToEbook({
                 cwd,
                 filePath: args.file_path,
                 outputDir: args.output_dir,

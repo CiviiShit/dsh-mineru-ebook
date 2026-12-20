@@ -1,6 +1,6 @@
 # dsh-mineru-ebook
 
-A native **DeepSeek Harness (DSH)** tool that parses a local PDF with **MinerU** and delivers a real e-book through **Calibre**.
+A native **DeepSeek Harness (DSH)** tool that parses a local **PDF, DOCX, or legacy DOC Word document** with **MinerU** and delivers a real e-book through **Calibre**.
 
 **EPUB is the default** because it is a reflowable, open, modern standard that works across WeChat Read, WPS PDF, Calibre, Apple Books, Kobo, and other readers. Legacy **MOBI** remains available with `format: "mobi"`; `format: "both"` builds both formats from one parse.
 
@@ -12,6 +12,7 @@ MinerU's API itself returns Markdown/JSON (optionally docx/html/latex), not EPUB
 
 - Native DSH background jobs (`mineru-ebook-<id>`), with progress and results visible through `job_output`/`job_list`.
 - Automatic MinerU backend selection: precise official v4 API when `MINERU_API_KEY` is configured; otherwise the free tokenless lightweight Agent API.
+- PDF and Word input: DOCX works with both the free lightweight API and the precise API. Legacy `.doc` requires a token and the precise API, or save it as `.docx` first.
 - Reflowable EPUB by default, optional MOBI6 + KF8 hybrid, or both from one parse.
 - Original Markdown, sanitized HTML, and downloaded images/artifacts kept under `<name>_mineru/`.
 - Verified staged outputs: EPUB requires ZIP/`mimetype`/`META-INF/container.xml`/OPF; MOBI requires a recognized `BOOKMOBI` or `TEXtREAd` header. Existing outputs are replaced atomically only with `overwrite: true` and are restored if publishing fails.
@@ -53,22 +54,24 @@ Ask in chat, for example:
 
 > Convert `D:\books\paper.pdf` to an e-book in `D:\books\ebooks`; title "Paper", language en.
 
+> Convert `D:\books\report.docx` to EPUB; title "Report".
+
 EPUB is produced when no format is specified. Say "output MOBI" or "both EPUB and MOBI" to select another format. The tool parameter is `format: "epub" | "mobi" | "both"`.
 
 ### Parameters
 
 | Parameter | Default | Meaning |
 | --- | --- | --- |
-| `file_path` | required | Local PDF path; relative paths use the session working directory |
+| `file_path` | required | Local `.pdf`, `.docx`, or legacy `.doc`; relative paths use the session working directory |
 | `format` | `epub` | `epub`, legacy `mobi`, or `both` from one MinerU parse |
-| `output_dir` | PDF directory | Directory for the e-book and `<name>_mineru/` assets |
+| `output_dir` | Source directory | Directory for the e-book and `<name>_mineru/` assets |
 | `mode` | `auto` | `auto`, `precision`, or `lightweight` MinerU API |
 | `model` | `vlm` | `vlm` or `pipeline` for precise parsing only |
 | `language` | parse `ch`, metadata `und` | Parsing hint and e-book metadata language; set `en` explicitly for English PDFs |
 | `ocr` | `false` | OCR switch (precise API) |
 | `formula` / `table` | `true` | Formula/table recognition switches |
-| `pages` | unset | Precise: `1-5,8`; lightweight: `5` or `1-10` |
-| `title` | PDF stem | E-book title |
+| `pages` | unset | PDF only; precise: `1-5,8`; lightweight: `5` or `1-10` |
+| `title` | Source stem | E-book title |
 | `overwrite` | `false` | Atomically replace existing outputs and asset directory |
 
 If `language` is omitted, parsing uses `ch` (Chinese/English mix) while metadata stays `und`, avoiding mislabelling English books as Chinese. Family hints such as `latin` affect parsing only and keep metadata undetermined.
@@ -94,11 +97,12 @@ The Calibre version used for validation emits a reflowable EPUB 2.0 package by d
 | Auth | `MINERU_API_KEY` required | None; IP rate-limited |
 | Flow | `POST /api/v4/file-urls/batch` → signed `PUT` → poll batch results | `POST /api/v1/agent/parse/file` → signed `PUT` → poll `/api/v1/agent/parse/{task_id}` |
 | Result | ZIP with `full.md`, JSON, images | Markdown CDN URL only |
-| Current documented limits | 200 MB, 600 pages | 10 MB, 20 pages, text only |
+| Input types | PDF, DOCX, legacy DOC (per official docs) | PDF and DOCX; legacy DOC unsupported |
+| Current documented limits | 200 MB; up to 600 PDF pages | 10 MB; up to 20 PDF pages, text only |
 
-`auto` uses precise parsing when a token is present; otherwise it uses the lightweight API. Files over 10 MB without a token are rejected before upload. Page-limit errors from MinerU advise configuring a token, narrowing `pages`, or splitting the PDF. Limits may change; see the [official MinerU API documentation](https://mineru.net/apiManage/docs).
+`auto` uses precise parsing when a token is present; otherwise it uses the lightweight API. DOCX works without a token through the lightweight API. Legacy `.doc` is not in the lightweight API's documented formats, so `auto` without a token explains how to configure a token or resave as `.docx`. Files over 10 MB without a token are rejected before upload. Page-limit errors from MinerU advise configuring a token, narrowing `pages`, or splitting the PDF. `pages` is rejected for Word inputs before upload. Limits may change; see the [official MinerU API documentation](https://mineru.net/apiManage/docs).
 
-**Privacy:** the local PDF is uploaded in full to MinerU's third-party cloud service for parsing, including on the tokenless path. This is not an offline parser. Do not submit confidential documents without checking your organization's policy.
+**Privacy:** the local PDF or Word document is uploaded in full to MinerU's third-party cloud service for parsing, including on the tokenless path. This is not an offline parser. Do not submit confidential documents without checking your organization's policy.
 
 ## Intended listening workflows
 
@@ -111,6 +115,7 @@ Read-aloud support is controlled by the reading app and account, not by changing
 Validated locally on Windows, 2026-12-20:
 
 - A real tokenless run parsed MinerU's official sample PDF (336,919 bytes), downloaded Markdown, converted it through Calibre, and delivered a ~95 KB reflowable EPUB. Calibre recognized its title and English metadata; converting the EPUB back to text succeeded (~46k characters, with an abstract and table content readable).
+- A Chinese DOCX fixture generated with python-docx (37,760 bytes; headings, bullet list, and a three-column table) was uploaded and parsed through the real tokenless lightweight API, producing a ~72 KB EPUB. Calibre read it back successfully (785 characters); the heading, table header, and closing paragraph were present.
 - A `format: "both"` run delivered valid `.epub` and `.mobi` files from one parse; metadata was readable for both, and the MOBI had `BOOKMOBI` plus a KF8 boundary.
 - Unit tests cover default EPUB selection, summary ordering, readable failures, overwrite protection, raw HTML sanitization, image-path restrictions, and archive safety/size limits.
 
@@ -118,11 +123,11 @@ Not verified:
 
 - The precise API branch has not been exercised with a real account token, so image downloads, OCR, and quota behavior are untested online. Start with a small image-bearing PDF after adding your token.
 - Import into the actual WeChat Read client and its TTS membership behavior are outside this plugin; generated files follow standard EPUB/MOBI containers but reader-specific rendering may vary.
-- Lightweight output is text only. Formulas stay as MinerU's LaTeX source rather than typeset math; complex layouts can differ across readers. Scanned PDFs without a text layer need OCR from the precise API.
+- Lightweight output is text only; Word documents parsed by the lightweight API do not retain images. Formulas stay as MinerU's LaTeX source rather than typeset math; complex layouts can differ across readers. Scanned PDFs without a text layer need OCR from the precise API.
 
 ## Prior art in the DSH ecosystem
 
-As of 2026-12-20, searches of the public DSH plugin indexes, npm, and GitHub found no public DSH plugin with the same end-to-end scope: parsing a local PDF through MinerU and directly delivering an importable EPUB/MOBI e-book.
+As of 2026-12-20, searches of the public DSH plugin indexes, npm, and GitHub found no public DSH plugin with the same end-to-end scope: parsing a local PDF or Word document through MinerU and directly delivering an importable EPUB/MOBI e-book.
 
 Adjacent projects serve different jobs:
 

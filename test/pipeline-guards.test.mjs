@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { calibreLanguage } from '../lib/calibre.js'
-import { convertPdfToEbook, DEFAULT_EBOOK_FORMAT, formatResultSummary } from '../lib/pipeline.js'
+import { convertDocumentToEbook, DEFAULT_EBOOK_FORMAT, formatResultSummary, LIGHTWEIGHT_SOURCE_EXTENSIONS, SUPPORTED_SOURCE_EXTENSIONS } from '../lib/pipeline.js'
 
 test('precision mode fails fast without a token and writes nothing', async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'mineru-ebook-guard-'))
@@ -12,15 +12,15 @@ test('precision mode fails fast without a token and writes nothing', async (t) =
   const pdf = join(directory, 'sample.pdf')
   await writeFile(pdf, '%PDF-1.4\n% test fixture\n')
   await assert.rejects(
-    convertPdfToEbook({ filePath: pdf, mode: 'precision', apiKey: undefined }),
+    convertDocumentToEbook({ filePath: pdf, mode: 'precision', apiKey: undefined }),
     (error) => error?.code === 'MINERU_TOKEN_REQUIRED',
   )
   assert.deepEqual(await import('node:fs/promises').then((fs) => fs.readdir(directory)), ['sample.pdf'])
 })
 
-test('rejects non-PDF inputs before any network or filesystem work', async () => {
+test('rejects unsupported inputs before any network or filesystem work', async () => {
   await assert.rejects(
-    convertPdfToEbook({ filePath: 'notes.txt', mode: 'lightweight' }),
+    convertDocumentToEbook({ filePath: 'notes.txt', mode: 'lightweight' }),
     (error) => error?.code === 'UNSUPPORTED_FILE',
   )
 })
@@ -32,13 +32,48 @@ test('does not overwrite existing outputs unless overwrite is true', async (t) =
   await writeFile(pdf, '%PDF-1.4\n')
   await writeFile(join(directory, 'book.epub'), 'existing output')
   await assert.rejects(
-    convertPdfToEbook({ filePath: pdf, mode: 'lightweight' }),
+    convertDocumentToEbook({ filePath: pdf, mode: 'lightweight' }),
     (error) => error?.code === 'OUTPUT_EXISTS',
   )
 })
 
 test('EPUB is the default output format', () => {
   assert.equal(DEFAULT_EBOOK_FORMAT, 'epub')
+})
+
+test('DOCX is accepted by the precise path and legacy DOC requires a token', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'mineru-ebook-word-guard-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const docx = join(directory, 'sample.docx')
+  const doc = join(directory, 'legacy.doc')
+  await writeFile(docx, 'dummy docx fixture')
+  await writeFile(doc, 'dummy legacy doc fixture')
+  assert.deepEqual([...SUPPORTED_SOURCE_EXTENSIONS].sort(), ['.doc', '.docx', '.pdf'])
+  assert.deepEqual([...LIGHTWEIGHT_SOURCE_EXTENSIONS].sort(), ['.docx', '.pdf'])
+
+  await assert.rejects(
+    convertDocumentToEbook({ filePath: docx, mode: 'precision', apiKey: undefined }),
+    (error) => error?.code === 'MINERU_TOKEN_REQUIRED',
+  )
+  await assert.rejects(
+    convertDocumentToEbook({ filePath: doc, mode: 'auto', apiKey: undefined }),
+    (error) => error?.code === 'MINERU_TOKEN_REQUIRED' && /Legacy \.doc/.test(error.message),
+  )
+  await assert.rejects(
+    convertDocumentToEbook({ filePath: doc, mode: 'lightweight' }),
+    (error) => error?.code === 'UNSUPPORTED_SOURCE' && /DOCX/.test(error.message),
+  )
+})
+
+test('rejects page selection for Word inputs before upload', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'mineru-ebook-word-pages-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const docx = join(directory, 'paged.docx')
+  await writeFile(docx, 'dummy docx fixture')
+  await assert.rejects(
+    convertDocumentToEbook({ filePath: docx, pages: '1-2', mode: 'precision', apiKey: undefined }),
+    (error) => error?.code === 'UNSUPPORTED_OPTION' && /only for PDF/.test(error.message),
+  )
 })
 
 test('summary includes delivered e-book paths in requested order', () => {

@@ -1,12 +1,18 @@
-# MinerU PDF 转电子书
+# MinerU PDF / Word 转电子书
 
-这个插件把 MinerU 的文档解析和 Calibre 的电子书转换接成 DSH 的原生后台工具 `mineru_pdf_to_ebook`。在聊天中直接说“把某个 PDF 转成电子书”即可。
+这个插件把 MinerU 的文档解析和 Calibre 的电子书转换接成 DSH 的原生后台工具 `mineru_pdf_to_ebook`。在聊天中直接说“把某个 PDF 或 Word 文档转成电子书”即可。
 
 默认输出 **可重排的 EPUB**，更适合微信读书、WPS PDF 和通用阅读器。需要旧式 Kindle 文件时可用 `format: "mobi"`；`format: "both"` 会从同一次解析同时生成 `.epub` 和 `.mobi`。
 
 ## 用法
 
-例如：“把 `D:\books\论文.pdf` 转成电子书，输出到 `D:\books\ebooks`，标题用‘论文标题’，语言设为 en。”
+例如：“把 `D:\books\论文.pdf` 转成电子书，输出到 `D:\books\ebooks`，标题用‘论文标题’，语言设为 en。”也可以说：“把 `D:\books\课程报告.docx` 转成 EPUB，标题用‘课程报告’。”
+
+支持 `.pdf`、`.docx` 和旧版 `.doc`：
+
+- `.docx` 同时支持免费的轻量 API 与精准 API；没有 Token 时可直接体验。
+- 旧版 `.doc` 只能走精准 API，需要 `MINERU_API_KEY`；没有 Token 时可先把文档另存为 `.docx`。
+- `pages` 页码范围只支持 PDF；Word 文档传 `pages` 会在上传前被拒绝。
 
 工具立即返回原生 DSH 任务 ID，解析、下载、转换、发布在后台完成。完成结果会列出电子书、Markdown、HTML 和资源目录的绝对路径。
 
@@ -23,10 +29,10 @@
 ## 两种解析模式
 
 - **自动（默认）**：配置了 `MINERU_API_KEY` 时使用精准官方 v4 API；没有 Token 时自动改用免费的 Agent 轻量 API。
-- **精准 API**：支持图片、公式、表格、OCR、页码范围、`vlm`（默认）或 `pipeline` 模型，官方文档当前限制为 200 MB、600 页。
-- **轻量 API**：无需 Token，按 IP 限频；官方文档当前仅支持 10 MB、20 页以内，只返回 Markdown，不含图片。可通过 `mode: "lightweight"` 强制使用。
+- **精准 API**：支持 PDF/Word 等格式，提供图片、公式、表格、OCR、页码范围、`vlm`（默认）或 `pipeline` 模型；官方文档当前限制为 200 MB、PDF 最多 600 页。
+- **轻量 API**：无需 Token，按 IP 限频；官方文档当前列出的输入为 PDF、DOCX 等，限制 10 MB、PDF 最多 20 页，只返回 Markdown，不含图片。可通过 `mode: "lightweight"` 强制使用。
 
-本地 PDF 会被完整上传到 MinerU 的第三方云服务解析，包括免费轻量模式；这不是离线解析器。敏感文档请先确认组织政策。
+本地 PDF 或 Word 文档会被完整上传到 MinerU 的第三方云服务解析，包括免费轻量模式；这不是离线解析器。敏感文档请先确认组织政策。
 
 ## Token 配置
 
@@ -43,7 +49,7 @@
 ## 限制与听书
 
 - EPUB 与 MOBI 都是可重排文字格式；EPUB 更现代、通用。朗读能否使用取决于阅读器、账号和版本，不由扩展名决定。微信读书导入 EPUB/MOBI 后的 AI 朗读可能需要其付费会员，请先用一本小书在本人账号验证。
-- 轻量模式只有文本；精准模式才能保留图片。10 MB 上限在上传前检查；20 页上限由 MinerU 判断，超限时会提示缩短范围、拆分或配置 Token。
+- 轻量模式只有文本；Word 经轻量解析也不保留图片，需要图片时请用精准模式。10 MB 上限在上传前检查；PDF 的 20 页上限由 MinerU 判断，超限时会提示缩短范围、拆分或配置 Token。
 - 公式保留为 MinerU 返回的 LaTeX 源文本，不额外排版为数学公式；复杂表格/公式在不同阅读器上可能布局不同。
 - 扫描版 PDF 若没有可提取文字，需要精准 API 的 OCR 才能获得可朗读的文本层。
 - 当前版本在 Windows 上完成端到端实测；Linux/macOS 的路径探测分支尚未实际验收。
