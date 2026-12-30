@@ -21,6 +21,7 @@
 - **双解析后端自动选择**：配置 `MINERU_API_KEY` 时用 MinerU 精准官方 v4 API；没有 Token 时自动退回免费的 Agent 轻量 API，开箱就能试。
 - **PDF 与 Word 输入**：DOCX 同时支持免费轻量 API 和精准 API；旧版 `.doc` 需要 Token 走精准 API，或先另存为 `.docx`。
 - **EPUB 优先，兼容 MOBI**：`format` 省略时输出 `.epub`；可选 `mobi` 或 `both`。MOBI 由 Calibre 输出 MOBI6 + KF8 混合文件。
+- **分页与空白页清理**：日期型标题不会被误当成章节另起一页；只有 `h1` 触发分页，落款、小标题等 `h2` 与正文同页。EPUB 生成后会逐页检查：真正空白且未被目录/导航/封面引用的页面会自动从 spine、manifest 和 ZIP 中删除；纯图片页保留；只有标题没有正文的页面会报警告，不会被误删。
 - **保留原始 Markdown 与图片**：交付电子书的同时保留 `<文件名>_mineru/`，含 `full.md`、`full.html`、以及精准 API 返回的图片和 JSON。
 - **先验证再发布**：结果先写入私有暂存目录，检查 EPUB 容器（`mimetype`、`META-INF/container.xml`、OPF）或 MOBI 魔数后才原子替换正式文件；失败不会留下半成品。
 - **安全处理云端结果**：文档仅通过签名 URL 直接上传；ZIP 解压阻止路径穿越、绝对路径、加密条目与异常压缩比；原始 HTML 经白名单清理，只允许本次解压目录里的本地光栅图片。
@@ -101,6 +102,7 @@ npm.cmd ci --ignore-scripts --omit=dev --no-audit --no-fund
 - EPUB 是可重排容器；当前 Calibre 9.21 默认生成 EPUB 2.0 的 OPF，以兼容性优先。正文、标题、图片和表格都在 EPUB 内。
 - `format=mobi` 生成同时包含 MOBI6 与 KF8 的混合 `.mobi`。
 - `format=both` 复用同一份解析结果和 HTML，连续生成 `.epub` 与 `.mobi`，任务结果会按 EPUB、MOBI 顺序列出两个路径。
+- EPUB 逐页审计只会自动删除未被目录、EPUB 导航或封面/guide 引用的真正空白页；被引用的空白页会保留并给出警告，避免破坏目录或封面。MOBI 不执行逐页审计，但同样受益于日期标题规范化和仅 `h1` 分页规则。
 - 目标文件或 `<文件名>_mineru` 已存在时默认拒绝覆盖；只有传 `overwrite: true` 才会替换，并在失败时回滚旧文件。
 
 ## MinerU 解析模式
@@ -138,6 +140,7 @@ npm.cmd ci --ignore-scripts --omit=dev --no-audit --no-fund
 - 用 python-docx 生成的中文 Word 文档（`.docx`，37,760 字节，含标题、项目符号和三列表格）在无 Token 的轻量 API 下完成真实上传解析，生成约 72 KB 的 EPUB；Calibre 回读成功（785 字符），标题、表格表头和结尾段落均可读。
 - 同一解析以 `format: "both"` 同时生成有效 EPUB 与 MOBI；MOBI 带 `BOOKMOBI` 头与 KF8 边界，两种文件均通过元数据读取。
 - 单元测试覆盖默认 EPUB、格式顺序、无 Token 时精准模式的可读报错、原文件保护、HTML 清理、图片路径约束、ZIP 安全与压缩包限额。
+- 单元测试还覆盖日期标题规范化、仅 `h1` 分页参数、EPUB spine 页面审计、真正空白页删除，以及目录引用空白页、纯图片页和仅标题页的安全处理。
 - **未用真实 Token 在线验证**：当前公开仓库开发环境未提供 `MINERU_API_KEY`，精准 API 分支按官方文档实现，但未代替真实账号验证图片/OCR/配额。配置 Token 后建议先用一小页含图 PDF 试跑。
 - **未在微信读书客户端内自动化验证**：本插件只负责生成标准电子书文件，不控制微信读书的导入结果、AI 朗读权限或会员策略。
 - **格式限制**：轻量模式只有文本；Word 的轻量解析不保留图片。公式保留为 MinerU 返回的 LaTeX 源文本，不做数学排版；复杂版面/表格在不同阅读器上可能有布局差异。若扫描版 PDF 没有可提取文字，需要精准 API 的 OCR。
@@ -171,6 +174,7 @@ npm.cmd test
 | `lib/zip.js` | 有界且路径安全的 ZIP 解压 |
 | `lib/render.js` | Markdown → 安全 HTML；保留表格、限制图片与活动内容 |
 | `lib/calibre.js` | 查找 `ebook-convert`、按格式构造参数、验证 EPUB/MOBI 产物 |
+| `lib/epub.js` | 生成后逐页审计 EPUB；删除安全空白页并报告仅标题页 |
 | `lib/pipeline.js` | 完整流水线、暂存、原子发布与回滚 |
 
 欢迎通过 GitHub Issues 报告兼容性问题或提交 Pull Request。提交前请运行 `npm test`。

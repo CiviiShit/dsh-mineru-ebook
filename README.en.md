@@ -14,6 +14,7 @@ MinerU's API itself returns Markdown/JSON (optionally docx/html/latex), not EPUB
 - Automatic MinerU backend selection: precise official v4 API when `MINERU_API_KEY` is configured; otherwise the free tokenless lightweight Agent API.
 - PDF and Word input: DOCX works with both the free lightweight API and the precise API. Legacy `.doc` requires a token and the precise API, or save it as `.docx` first.
 - Reflowable EPUB by default, optional MOBI6 + KF8 hybrid, or both from one parse.
+- Page-layout cleanup: date-only headings and dates immediately following a title stay with the body, while Calibre page breaks are restricted to `h1` so OCR'd `h2` signatures/subheadings do not become pages. Generated EPUBs are audited spine by spine: genuinely blank, unreferenced pages are removed from the spine, manifest, and ZIP; image-only pages stay; heading-only pages are reported instead of being deleted.
 - Original Markdown, sanitized HTML, and downloaded images/artifacts kept under `<name>_mineru/`.
 - Verified staged outputs: EPUB requires ZIP/`mimetype`/`META-INF/container.xml`/OPF; MOBI requires a recognized `BOOKMOBI` or `TEXtREAd` header. Existing outputs are replaced atomically only with `overwrite: true` and are restored if publishing fails.
 - Safe result handling: signed uploads without embedding credentials in URLs, bounded streaming downloads, path-safe ZIP extraction, allowlisted HTML sanitization, and local-only raster images.
@@ -90,6 +91,8 @@ If `language` is omitted, parsing uses `ch` (Chinese/English mix) while metadata
 
 The Calibre version used for validation emits a reflowable EPUB 2.0 package by default for broad compatibility. `mobi` is a hybrid MOBI6 + KF8 file. Existing outputs are never overwritten unless `overwrite: true`.
 
+EPUB page auditing only removes truly blank pages that are not referenced by the TOC, EPUB navigation, or the cover/guide. Referenced blank pages are kept with a warning so navigation and covers remain valid. MOBI is not audited page by page, but it still benefits from date-heading normalization and the `h1`-only page-break rule.
+
 ## MinerU modes and data flow
 
 | | Precise API | Tokenless Agent lightweight API |
@@ -118,6 +121,7 @@ Validated locally on Windows, 2026-12-20:
 - A Chinese DOCX fixture generated with python-docx (37,760 bytes; headings, bullet list, and a three-column table) was uploaded and parsed through the real tokenless lightweight API, producing a ~72 KB EPUB. Calibre read it back successfully (785 characters); the heading, table header, and closing paragraph were present.
 - A `format: "both"` run delivered valid `.epub` and `.mobi` files from one parse; metadata was readable for both, and the MOBI had `BOOKMOBI` plus a KF8 boundary.
 - Unit tests cover default EPUB selection, summary ordering, readable failures, overwrite protection, raw HTML sanitization, image-path restrictions, and archive safety/size limits.
+- Unit tests also cover date-heading normalization, the `h1`-only page-break arguments, EPUB spine auditing, genuinely blank page removal, TOC-linked blank pages, image-only pages, and reporting heading-only pages without deleting them.
 
 Not verified:
 
@@ -144,7 +148,7 @@ npm.cmd ci --ignore-scripts --audit=false --fund=false
 npm.cmd test
 ```
 
-The Host bundle is plain ESM with no build step. `index.js` registers the native tool and job; `lib/mineru.js`, `lib/zip.js`, `lib/render.js`, `lib/calibre.js`, and `lib/pipeline.js` implement the bounded conversion pipeline.
+The Host bundle is plain ESM with no build step. `index.js` registers the native tool and job; `lib/mineru.js`, `lib/zip.js`, `lib/render.js`, `lib/calibre.js`, `lib/epub.js`, and `lib/pipeline.js` implement the bounded conversion pipeline.
 
 Environment variables:
 

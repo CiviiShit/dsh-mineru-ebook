@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { calibreLanguage } from '../lib/calibre.js'
+import { buildConversionArgs, calibreLanguage } from '../lib/calibre.js'
 import { convertDocumentToEbook, DEFAULT_EBOOK_FORMAT, formatResultSummary, LIGHTWEIGHT_SOURCE_EXTENSIONS, SUPPORTED_SOURCE_EXTENSIONS } from '../lib/pipeline.js'
 
 test('precision mode fails fast without a token and writes nothing', async (t) => {
@@ -90,6 +90,13 @@ test('summary includes delivered e-book paths in requested order', () => {
     pages: 12,
     imagesUsed: 3,
     imagesUnavailable: 0,
+    normalizedDateHeadings: 2,
+    pageAudit: {
+      totalSpineItems: 8,
+      removedBlankPages: [{ href: 'blank.xhtml' }],
+      headingOnlyPages: [],
+      blankPages: [],
+    },
     warnings: [],
   })
   assert.match(text, /EPUB ready: D:\\books\\paper\.epub \(4\.0 KB\)/)
@@ -98,6 +105,8 @@ test('summary includes delivered e-book paths in requested order', () => {
   assert.match(text, /HTML: D:\\books\\paper_mineru\\full\.html/)
   assert.match(text, /precise API \(vlm\)/)
   assert.match(text, /Source pages: 12/)
+  assert.match(text, /kept 2 date-only heading\(s\)/)
+  assert.match(text, /Page audit: 1 truly blank page\(s\) removed; 0 heading-only page\(s\) flagged\./)
 })
 
 test('e-book metadata does not assume Chinese or English when the language hint is omitted or family-only', () => {
@@ -109,4 +118,18 @@ test('e-book metadata does not assume Chinese or English when the language hint 
   assert.equal(calibreLanguage('korean'), 'ko')
   assert.equal(calibreLanguage('latin'), 'und')
   assert.equal(calibreLanguage('cyrillic'), 'und')
+})
+
+test('Calibre page breaks are limited to h1 chapter boundaries', () => {
+  const args = buildConversionArgs({
+    inputHtml: 'C:\\books\\full.html',
+    outputPath: 'C:\\books\\book.epub',
+    format: 'epub',
+    title: 'Book',
+    language: 'ch',
+  })
+  const pageBreaksBefore = args.indexOf('--page-breaks-before')
+  assert.notEqual(pageBreaksBefore, -1)
+  assert.equal(args[pageBreaksBefore + 1], '//h:h1')
+  assert.equal(args[args.indexOf('--chapter') + 1], '//h:h1')
 })

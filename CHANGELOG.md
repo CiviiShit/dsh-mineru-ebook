@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0 — 2026-12-30
+
+- Added a generated-EPUB page audit. It reads every spine document and:
+  - removes genuinely blank, unreferenced pages from the spine, manifest, and ZIP;
+  - keeps image-only pages, covers, and blank pages referenced by the TOC, EPUB navigation, or guide;
+  - reports heading-only pages instead of deleting them and losing titles;
+  - prints audit counts in the conversion result and adds actionable warnings for pages that need review.
+- Prevented pseudo-blank title pages:
+  - date-only headings such as `# (1915年6月25日)` and dates immediately following a title are normalized to body text before rendering;
+  - Calibre page breaks are now limited to `h1` with `--page-breaks-before //h:h1`, so OCR'd `h2` signatures and subheadings no longer start pages by themselves.
+- Added unit coverage for real ZIP/OPF/spine cleanup, TOC-linked blank pages, heading-only/image-only pages, and date-heading normalization.
+
 ## 0.2.0 — 2026-12-20
 
 - Added Word document input.

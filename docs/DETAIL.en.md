@@ -16,6 +16,17 @@ Inputs: `.pdf`, `.docx`, and legacy `.doc`. DOCX works with both the free lightw
 
 Existing outputs are not overwritten unless `overwrite: true` is passed. Outputs are staged and verified before publication; a failed publish restores the previous files.
 
+## Page layout and blank-page cleanup
+
+The converter prevents two common sources of apparent blank pages:
+
+- MinerU sometimes recognizes a date line as a heading, for example `# (1915年6月25日)`. Parenthesized date-only headings, and complete dates immediately following a title, are rendered as normal body text instead of starting a chapter. Standalone years or full dates that are deliberately used as chapter titles remain headings.
+- Calibre page breaks are explicitly restricted to `h1`. OCR'd `h2` signatures and subheadings no longer start pages by themselves.
+
+After building an EPUB, the plugin audits every spine document. A page with no visible text, image, table, rule, or other visible content is genuinely blank. Such pages are removed from the spine, manifest, and ZIP when they are not referenced by the TOC, EPUB navigation, or cover/guide. Image-only pages, covers, and heading-only chapter pages are not deleted. Heading-only pages and still-referenced blank pages produce warnings for review. The conversion result reports removed blank pages, heading-only pages, and normalized date headings.
+
+MOBI output is not audited page by page, but it uses the same date-heading normalization and `h1`-only page-break rule.
+
 ## Parsing modes
 
 `mode: "auto"` (default) uses MinerU's precise official v4 API when `MINERU_API_KEY` is configured. Without a token, it uses the free tokenless Agent lightweight API. The precise API supports PDF/Word and images, OCR, formulas, tables, and page ranges (official documentation currently lists 200 MB and up to 600 PDF pages). The lightweight API accepts PDF and DOCX among others; its documented limits are 10 MB and up to 20 PDF pages, with Markdown-only output. Force either backend with `mode: "precision"` or `mode: "lightweight"`.

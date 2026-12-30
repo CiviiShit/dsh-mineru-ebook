@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { renderMarkdownForEbook, resolveLocalImage } from '../lib/render.js'
+import { isDateOnlyHeading, renderMarkdownForEbook, resolveLocalImage } from '../lib/render.js'
 
 const PIXEL_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64')
 
@@ -59,4 +59,50 @@ test('resolveLocalImage rejects escapes, schemes, missing files, and non-raster 
   assert.equal(resolveLocalImage('/etc/passwd.png', directory), undefined)
   assert.equal(resolveLocalImage('images/missing.png', directory), undefined)
   assert.equal(resolveLocalImage('images/notes.txt', directory), undefined)
+})
+
+test('date-only headings stay with body text while standalone years remain headings', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'mineru-ebook-date-heading-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const markdown = [
+    '# 给湘生的信',
+    '',
+    '# (1915年6月25日)',
+    '',
+    '湘生足下：正文。',
+    '',
+    '# 1901',
+    '',
+    '年份章节标题。',
+    '',
+    '## (1916年)',
+    '',
+    '带括号年份也属于日期行。',
+    '',
+    '# 某篇',
+    '',
+    '# 1919年7月14日',
+    '',
+    '紧跟在标题后的不带括号日期同样不作为章节标题。',
+    '',
+    '# 1920年1月1日',
+    '',
+    '独立成章的日期标题仍然保留。',
+  ].join('\n')
+
+  assert.equal(isDateOnlyHeading('(1916年)'), true)
+  assert.equal(isDateOnlyHeading('（一六一五年六月）'), true)
+  assert.equal(isDateOnlyHeading('1919年7月14日'), true)
+  assert.equal(isDateOnlyHeading('1901'), false)
+  assert.equal(isDateOnlyHeading('1919年'), false)
+  assert.equal(isDateOnlyHeading('(1919年，长沙)'), false)
+
+  const result = await renderMarkdownForEbook(markdown, { title: '测试', markdownDirectory: directory })
+  assert.equal(result.normalizedDateHeadings, 3)
+  assert.match(result.html, /<h1>给湘生的信<\/h1>\s*<p>\(1915年6月25日\)<\/p>/)
+  assert.match(result.html, /<h1>1901<\/h1>/)
+  assert.match(result.html, /<p>\(1916年\)<\/p>/)
+  assert.match(result.html, /<p>1919年7月14日<\/p>/)
+  assert.match(result.html, /<h1>1920年1月1日<\/h1>/)
+  assert.doesNotMatch(result.html, /<h[1-6][^>]*>\(1915年6月25日\)/)
 })
