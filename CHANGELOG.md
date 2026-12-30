@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.1 — 2026-12-30
+
+- Normalized MinerU's numeric LaTeX superscript footnotes in rendered books.
+  - In body text, `$^{[1]}$` becomes a real `<sup>[1]</sup>` and `$^{11}$` becomes `<sup>11</sup>`.
+  - Footnote markers are removed from headings, so chapter titles and generated navigation no longer contain raw LaTeX.
+  - Only numeric superscript forms are changed. Genuine formulas, units, non-numeric superscripts, inline code, and fenced code remain untouched.
+- Added body/heading footnote cleanup counts to the conversion result.
+- Added regression coverage for superscript rendering, heading/TOC cleanup, real formulas, tables, inline code, and fenced code.
+
 ## 0.3.0 — 2026-12-30
 
 - Added a generated-EPUB page audit. It reads every spine document and:

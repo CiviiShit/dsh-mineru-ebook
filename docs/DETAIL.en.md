@@ -27,6 +27,10 @@ After building an EPUB, the plugin audits every spine document. A page with no v
 
 MOBI output is not audited page by page, but it uses the same date-heading normalization and `h1`-only page-break rule.
 
+## Footnote markers
+
+MinerU often emits footnote numbers as numeric LaTeX superscripts such as `$^{[1]}$` or `$^{11}$`. The plugin renders these numeric markers in body text as real `<sup>` superscripts and removes them from headings so chapter titles and generated navigation do not expose raw LaTeX. The rule only matches numeric footnote forms: non-numeric math superscripts, percentages, other formulas, inline code, and fenced code are left unchanged. Typesetting genuine formulas would still require a separate math renderer.
+
 ## Parsing modes
 
 `mode: "auto"` (default) uses MinerU's precise official v4 API when `MINERU_API_KEY` is configured. Without a token, it uses the free tokenless Agent lightweight API. The precise API supports PDF/Word and images, OCR, formulas, tables, and page ranges (official documentation currently lists 200 MB and up to 600 PDF pages). The lightweight API accepts PDF and DOCX among others; its documented limits are 10 MB and up to 20 PDF pages, with Markdown-only output. Force either backend with `mode: "precision"` or `mode: "lightweight"`.

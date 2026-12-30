@@ -15,6 +15,7 @@ MinerU's API itself returns Markdown/JSON (optionally docx/html/latex), not EPUB
 - PDF and Word input: DOCX works with both the free lightweight API and the precise API. Legacy `.doc` requires a token and the precise API, or save it as `.docx` first.
 - Reflowable EPUB by default, optional MOBI6 + KF8 hybrid, or both from one parse.
 - Page-layout cleanup: date-only headings and dates immediately following a title stay with the body, while Calibre page breaks are restricted to `h1` so OCR'd `h2` signatures/subheadings do not become pages. Generated EPUBs are audited spine by spine: genuinely blank, unreferenced pages are removed from the spine, manifest, and ZIP; image-only pages stay; heading-only pages are reported instead of being deleted.
+- Footnote cleanup: MinerU's numeric LaTeX footnote markers such as `$^{[1]}$` and `$^{11}$` become real superscripts in body text and are removed from headings/navigation. Genuine formulas, units, non-numeric superscripts, inline code, and fenced code are left unchanged.
 - Original Markdown, sanitized HTML, and downloaded images/artifacts kept under `<name>_mineru/`.
 - Verified staged outputs: EPUB requires ZIP/`mimetype`/`META-INF/container.xml`/OPF; MOBI requires a recognized `BOOKMOBI` or `TEXtREAd` header. Existing outputs are replaced atomically only with `overwrite: true` and are restored if publishing fails.
 - Safe result handling: signed uploads without embedding credentials in URLs, bounded streaming downloads, path-safe ZIP extraction, allowlisted HTML sanitization, and local-only raster images.

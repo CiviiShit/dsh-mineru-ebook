@@ -91,6 +91,8 @@ test('summary includes delivered e-book paths in requested order', () => {
     imagesUsed: 3,
     imagesUnavailable: 0,
     normalizedDateHeadings: 2,
+    footnoteMarkersSuperscripted: 221,
+    headingFootnoteMarkersRemoved: 52,
     pageAudit: {
       totalSpineItems: 8,
       removedBlankPages: [{ href: 'blank.xhtml' }],
@@ -106,6 +108,7 @@ test('summary includes delivered e-book paths in requested order', () => {
   assert.match(text, /precise API \(vlm\)/)
   assert.match(text, /Source pages: 12/)
   assert.match(text, /kept 2 date-only heading\(s\)/)
+  assert.match(text, /Footnote cleanup: rendered 221 in-text marker\(s\) as real superscripts; removed 52 from headings and navigation\./)
   assert.match(text, /Page audit: 1 truly blank page\(s\) removed; 0 heading-only page\(s\) flagged\./)
 })
 

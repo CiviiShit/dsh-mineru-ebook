@@ -106,3 +106,39 @@ test('date-only headings stay with body text while standalone years remain headi
   assert.match(result.html, /<h1>1920年1月1日<\/h1>/)
   assert.doesNotMatch(result.html, /<h[1-6][^>]*>\(1915年6月25日\)/)
 })
+
+test('numeric LaTeX footnotes become superscripts while headings and real math stay safe', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'mineru-ebook-footnotes-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const markdown = [
+    '# 给湘生的信 $^{[1]}$',
+    '',
+    '# 五古 $^{[1]}$ ·挽易昌陶 $^{[2]}$',
+    '',
+    '正文$^{[2]}$，无括号$^{11}$，公式$^{x}$与$x^{2}$。',
+    '',
+    '`$^{[9]}$`',
+    '',
+    '```text',
+    '$^{[5]}$',
+    '```',
+    '',
+    '| 列 |',
+    '| --- |',
+    '| 表格$^{[3]}$ |',
+    '',
+    '<table><tr><td>原始表格$^{[4]}$</td></tr></table>',
+  ].join('\n')
+
+  const result = await renderMarkdownForEbook(markdown, { title: '测试', markdownDirectory: directory })
+  assert.equal(result.footnoteMarkersSuperscripted, 4)
+  assert.equal(result.headingFootnoteMarkersRemoved, 3)
+  assert.match(result.html, /<h1>给湘生的信<\/h1>/)
+  assert.match(result.html, /<h1>五古 ·挽易昌陶<\/h1>/)
+  assert.match(result.html, /正文<sup>\[2\]<\/sup>，无括号<sup>11<\/sup>/)
+  assert.match(result.html, /表格<sup>\[3\]<\/sup>/)
+  assert.match(result.html, /原始表格<sup>\[4\]<\/sup>/)
+  assert.match(result.html, /<code>\$\^\{\[9\]\}\$<\/code>/)
+  assert.match(result.html, /<pre><code[^>]*>\$\^\{\[5\]\}\$\n/)
+  assert.ok(result.html.includes('公式$^{x}$与$x^{2}$'))
+})
