@@ -18,7 +18,7 @@
 ## 核心特性
 
 - **原生 DSH 后台任务**：工具调用立即返回 `job_id`，解析、下载、转换、发布在后台进行；原生 `job_output`/`job_list` 可读取结果与进度。
-- **双解析后端自动选择**：配置 `MINERU_API_KEY` 时用 MinerU 精准官方 v4 API；没有 Token 时自动退回免费的 Agent 轻量 API，开箱就能试。
+- **解析方式先确认再开始**：用户没有指定时，助手先说明并询问使用免费轻量解析还是精准解析；只有一种可行时说明原因并确认是否继续。用户明确说“自动/你决定”时才自动选择；同一会话中已确认的选择可复用，除非新文件不再符合该模式的限制。
 - **PDF 与 Word 输入**：DOCX 同时支持免费轻量 API 和精准 API；旧版 `.doc` 需要 Token 走精准 API，或先另存为 `.docx`。
 - **EPUB 优先，兼容 MOBI**：`format` 省略时输出 `.epub`；可选 `mobi` 或 `both`。MOBI 由 Calibre 输出 MOBI6 + KF8 混合文件。
 - **分页与空白页清理**：日期型标题不会被误当成章节另起一页；只有 `h1` 触发分页，落款、小标题等 `h2` 与正文同页。EPUB 生成后会逐页检查：真正空白且未被目录/导航/封面引用的页面会自动从 spine、manifest 和 ZIP 中删除；纯图片页保留；只有标题没有正文的页面会报警告，不会被误删。
@@ -76,7 +76,7 @@ npm.cmd ci --ignore-scripts --omit=dev --no-audit --no-fund
 | `file_path` | string | 必填 | 本地 `.pdf`、`.docx` 或旧版 `.doc`；相对路径相对于当前会话工作目录 |
 | `format` | `epub` / `mobi` / `both` | `epub` | 电子书输出格式；`both` 共用一次解析生成两种文件 |
 | `output_dir` | string | 源文档所在目录 | 电子书与 `<文件名>_mineru` 的输出目录 |
-| `mode` | `auto` / `precision` / `lightweight` | `auto` | 选择 MinerU 解析接口 |
+| `mode` | `auto` / `precision` / `lightweight` | **必填**（由用户确认后传入） | 选择 MinerU 解析接口；规则见下文 |
 | `model` | `vlm` / `pipeline` | `vlm` | 仅精准 API 使用 |
 | `language` | string | 解析 `ch`，元数据 `und` | MinerU 解析提示，同时作为电子书元数据语言；英文文档请显式设 `en` |
 | `ocr` | boolean | `false` | 是否启用 OCR（精准 API） |
@@ -87,6 +87,18 @@ npm.cmd ci --ignore-scripts --omit=dev --no-audit --no-fund
 | `overwrite` | boolean | `false` | 是否原子替换已有电子书输出及 `<文件名>_mineru` 目录 |
 
 `language` 省略时，MinerU 解析按 `ch`（中英混合）处理，但 Calibre 元数据为 `und`（未指定），不会把英文文档误标成中文。`latin` 等语系提示只影响解析，元数据保持 `und`。
+
+### 解析方式的选择规则
+
+插件不会在用户未确认时默认使用精准解析。调用转换前，助手先根据文件大小、类型、页数、Token 是否可用等判断：
+
+- **两种方式都可用**：说明差异后询问“免费轻量解析还是精准解析？”
+- **只有精准解析可用**：有 Token，且文件属于免费版不支持的场景，例如 PDF 超过 20 页、文件超过 10 MB、旧版 `.doc`。说明免费版为什么不可用，并询问是否继续精准解析；若超过当前单文件 200 页，还要说明需要分段。
+- **只有免费轻量解析可用**：没有 Token，但文件满足免费版大小、类型和页数限制。说明精准解析为什么不可用，并询问是否继续免费版。
+- **两种都不可用**：说明原因和解决方式，不启动转换。
+- 用户明确说“自动/你决定”时才传 `auto`。同一会话里用户已经确认并希望记住的选择可复用；若新文件不满足该模式限制，重新解释并询问，不悄悄切换。
+
+“记住”指同一对话内复用；插件不保存跨会话偏好。实际的询问和确认在助手调用转换工具之前完成。
 
 ### 输出内容
 
@@ -114,12 +126,12 @@ npm.cmd ci --ignore-scripts --omit=dev --no-audit --no-fund
 | 官方接口 | `POST /api/v4/file-urls/batch` → 签名 URL `PUT` → 轮询批量结果 | `POST /api/v1/agent/parse/file` → 签名 URL `PUT` → 轮询 `/api/v1/agent/parse/{task_id}` |
 | 输出 | 结果 ZIP：`full.md`、JSON、图片 | 仅 Markdown CDN 链接 |
 | 支持输入 | PDF、DOCX、旧版 DOC（以官方页面为准） | PDF、DOCX；不支持旧版 DOC |
-| 官方文档当前限制 | 200 MB；PDF 最多 600 页；表格/公式/OCR/页码可选 | 10 MB；PDF 最多 20 页；仅文本，不含图片 |
+| 当前限制 | 200 MB；当前服务端单文件 200 页（2026-12 实测；官方页面曾写 600 页，以服务端实际结果为准）；表格/公式/OCR/页码可选 | 10 MB；PDF 最多 20 页；仅文本，不含图片 |
 | 模型 | `vlm`（默认）或 `pipeline` | 固定轻量 pipeline |
 
-`auto` 的规则：**找到 Token 就用精准 API，没有 Token 就用免费轻量 API**。
+`auto` 只在用户明确说“自动/你决定”时使用：**找到 Token 就用精准 API，没有 Token 就用免费轻量 API**。
 
-- `.docx` 没有 Token 时可以直接走免费轻量 API；旧版 `.doc` 不在轻量 API 的官方支持列表中，`auto` 没有 Token 会给出可读报错，提示设置 Token 或另存为 `.docx`。
+- `.docx` 没有 Token 时可以直接选择免费轻量 API；旧版 `.doc` 不在轻量 API 的官方支持列表中，需要选择精准并配置 Token，或先另存为 `.docx`。
 - 轻量 API 的 10 MB 上限会在上传前直接检查；超过 10 MB 会提示配置 Token。
 - 20 页上限由 MinerU 服务端判断；超限错误会提示缩短页码范围、拆分或配置 Token 改用精准 API，不会悄悄截断。
 - `pages` 只适用于 PDF；Word 输入传 `pages` 会在上传前被拒绝。
@@ -127,7 +139,7 @@ npm.cmd ci --ignore-scripts --omit=dev --no-audit --no-fund
 
 ## 隐私与安全边界
 
-- **本地 PDF 或 Word 文档会被完整上传到 MinerU 的第三方云服务解析。** 未配置 Token 时仍会走 MinerU 的免费轻量云接口，并非本地离线解析。敏感文件请先确认组织政策或改用自托管方案。
+- **本地 PDF 或 Word 文档会被完整上传到 MinerU 的第三方云服务解析。** 即使用户选择免费轻量模式也会上传到 MinerU，并非本地离线解析。敏感文件请先确认组织政策或改用自托管方案。
 - Token 仅随 MinerU 授权请求头发送；本插件不保存或打印 Token。
 - 下载的结果 ZIP 在新建的私有临时目录内解压：拒绝绝对路径、`..` 穿越、加密条目、异常压缩比和超限总大小。
 - Markdown 中原始 HTML 表格会被保留；脚本、事件处理器、危险 URL、嵌入内容与外部图片会被清除，图片仅允许来自解压目录的本地光栅图。
@@ -135,14 +147,16 @@ npm.cmd ci --ignore-scripts --omit=dev --no-audit --no-fund
 
 ## 已验证范围与限制
 
-本地端到端验证（2026-12-20，Windows）：
+本地端到端验证（2026-12-20 初版；精准 API、分页清理与脚注清理于 2026-12-30 更新，Windows）：
 
 - 无 Token 的轻量 API 路径对 MinerU 官方示例 PDF（336,919 字节）完成上传、解析、下载、Calibre 转换与发布，默认生成约 95 KB 的可重排 EPUB；Calibre `ebook-meta` 可识别标题与英文语言元数据，`ebook-convert` 将 EPUB 反向转回文本成功（约 4.6 万字符，摘要和表格可读）。
 - 用 python-docx 生成的中文 Word 文档（`.docx`，37,760 字节，含标题、项目符号和三列表格）在无 Token 的轻量 API 下完成真实上传解析，生成约 72 KB 的 EPUB；Calibre 回读成功（785 字符），标题、表格表头和结尾段落均可读。
 - 同一解析以 `format: "both"` 同时生成有效 EPUB 与 MOBI；MOBI 带 `BOOKMOBI` 头与 KF8 边界，两种文件均通过元数据读取。
+- 使用真实 `MINERU_API_KEY` 的精准 API 对一份 535 页中文扫描 PDF 按 3 个不超过 200 页的分段完成上传、解析、下载、合并和 Calibre 转换；保留 75 张图片，生成的 EPUB 通过逐页审计。
 - 单元测试覆盖默认 EPUB、格式顺序、无 Token 时精准模式的可读报错、原文件保护、HTML 清理、图片路径约束、ZIP 安全与压缩包限额。
 - 单元测试还覆盖日期标题规范化、仅 `h1` 分页参数、EPUB spine 页面审计、真正空白页删除，以及目录引用空白页、纯图片页和仅标题页的安全处理。
-- **未用真实 Token 在线验证**：当前公开仓库开发环境未提供 `MINERU_API_KEY`，精准 API 分支按官方文档实现，但未代替真实账号验证图片/OCR/配额。配置 Token 后建议先用一小页含图 PDF 试跑。
+- 单元测试验证解析方式 `mode` 必填，并检查条件询问、会话内复用和自动模式授权说明是否保留在工具定义中。
+- **不保存跨会话解析偏好**：用户在同一对话里确认的解析方式可由助手复用；新对话或新 DSH 会话不会自动沿用，仍需先确认。
 - **未在微信读书客户端内自动化验证**：本插件只负责生成标准电子书文件，不控制微信读书的导入结果、AI 朗读权限或会员策略。
 - **格式限制**：轻量模式只有文本；Word 的轻量解析不保留图片。公式保留为 MinerU 返回的 LaTeX 源文本，不做数学排版；复杂版面/表格在不同阅读器上可能有布局差异。若扫描版 PDF 没有可提取文字，需要精准 API 的 OCR。
 
@@ -184,7 +198,7 @@ npm.cmd test
 
 | 变量 | 默认 | 用途 |
 | --- | --- | --- |
-| `MINERU_API_KEY` | 未设置 | MinerU 精准 API Token；未设置时自动走免费轻量 API |
+| `MINERU_API_KEY` | 未设置 | MinerU 精准 API Token；未设置时精准解析不可用，只有用户明确选择 `auto` 才会回退免费轻量 API |
 | `MINERU_EBOOK_CALIBRE` | 自动探测 | `ebook-convert.exe` 或其所在目录；也兼容旧的 `MINERU_MOBI_CALIBRE`、`CALIBRE_EBOOK_CONVERT` |
 | `MINERU_EBOOK_POLL_INTERVAL_MS` | `3000` | 轮询 MinerU 任务状态的间隔（毫秒） |
 | `MINERU_EBOOK_POLL_TIMEOUT_MS` | `1800000` | 等待解析完成的超时（毫秒） |

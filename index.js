@@ -7,6 +7,15 @@ import { convertDocumentToEbook, DEFAULT_EBOOK_FORMAT, EBOOK_FORMAT_CHOICES, for
 export const name = 'dsh-mineru-ebook'
 export const inject = ['tools']
 
+const MODE_DESCRIPTION = [
+  'Required parsing backend. Do not call this tool until the user has chosen a mode for this file, unless they already chose a mode in this conversation and asked to remember it, or explicitly delegated the decision.',
+  'Ask clearly using these limits:',
+  'lightweight is free and tokenless; it accepts PDF/DOCX (not legacy DOC) up to 10 MB, with PDFs limited to 20 pages; it returns text-only Markdown without images, and scanned pages that need OCR generally require precision.',
+  'precision requires MINERU_API_KEY, supports images, OCR, formulas, tables and page ranges, accepts up to 200 MB, consumes MinerU account parsing quota, and the service currently enforces 200 pages per file, so larger PDFs must be split.',
+  'If both modes are feasible, ask "free lightweight or precision?" and explain the trade-off. If only one is feasible, state why the other is unavailable and ask whether to proceed with the available mode.',
+  'If the user already chose a mode in this conversation and asked to remember it, reuse that choice without asking again unless it is infeasible for the new file; explain the limitation and ask again instead of silently switching. Pass auto only when the user explicitly says "auto"/"you decide"; auto uses precision when a token exists, otherwise lightweight.',
+].join(' ')
+
 const TOOL_PARAMETERS = {
   type: 'object',
   properties: {
@@ -26,7 +35,7 @@ const TOOL_PARAMETERS = {
     mode: {
       type: 'string',
       enum: ['auto', 'precision', 'lightweight'],
-      description: 'Parsing backend. Default auto: precise official v4 when MINERU_API_KEY is configured, otherwise the free tokenless lightweight API.',
+      description: MODE_DESCRIPTION,
     },
     model: {
       type: 'string',
@@ -62,7 +71,7 @@ const TOOL_PARAMETERS = {
       description: 'Replace existing e-book output(s) and the <name>_mineru directory atomically; default false.',
     },
   },
-  required: ['file_path'],
+  required: ['file_path', 'mode'],
   additionalProperties: false,
 }
 
@@ -94,7 +103,10 @@ function validateToolArgs(args) {
   }
   const format = optionalString(args, 'format') ?? DEFAULT_EBOOK_FORMAT
   if (!EBOOK_FORMAT_CHOICES.includes(format)) throw new Error('format must be epub, mobi, or both')
-  const mode = optionalString(args, 'mode') ?? 'auto'
+  const mode = optionalString(args, 'mode')
+  if (mode === undefined || mode.trim() === '') {
+    throw new Error('mode is required. Ask the user to choose free lightweight or precision, explain the limits in the mode parameter, and call again only after they choose (or pass auto only when the user explicitly delegates the choice).')
+  }
   if (!['auto', 'precision', 'lightweight'].includes(mode)) {
     throw new Error('mode must be auto, precision, or lightweight')
   }
@@ -142,7 +154,7 @@ async function resolveMineruToken(ctx) {
 function createTool(ctx) {
   return {
     name: 'mineru_pdf_to_ebook',
-    description: 'Parse a local PDF or Word document (DOCX, or legacy DOC with a token) with MinerU and deliver an e-book on disk. EPUB, a reflowable modern standard recommended for WeChat Read and general readers, is the default; legacy MOBI or both formats can be requested. Generated EPUBs are audited page by page: genuinely blank, unreferenced pages are removed, while image-only and heading-only pages are preserved (heading-only pages are reported). Date-only headings are kept with the body, Calibre page breaks are limited to h1, and numeric LaTeX footnote markers become superscripts in body text or are removed from headings/navigation. Runs as a native DSH background job and reports e-book, Markdown, HTML, and asset paths. The local document is uploaded to MinerU\'s cloud for parsing. With MINERU_API_KEY configured it uses the precise official v4 API (images, up to 200 MB/600 pages for PDFs); without a token it falls back to the free tokenless lightweight API, which accepts PDF and DOCX (Markdown only, up to 10 MB; 20 pages for PDFs). Legacy .doc requires a token.',
+    description: 'Parse a local PDF or Word document (DOCX, or legacy DOC with a token) with MinerU and deliver an e-book on disk. The parsing backend must be explicitly chosen by the user, or reused from a choice the user already made in this conversation, as described in the mode parameter; never silently default it. EPUB, a reflowable modern standard recommended for WeChat Read and general readers, is the default; legacy MOBI or both formats can be requested. Generated EPUBs are audited page by page: genuinely blank, unreferenced pages are removed, while image-only and heading-only pages are preserved (heading-only pages are reported). Date-only headings are kept with the body, Calibre page breaks are limited to h1, and numeric LaTeX footnote markers become superscripts in body text or are removed from headings/navigation. Runs as a native DSH background job and reports e-book, Markdown, HTML, and asset paths. The local document is uploaded to MinerU\'s cloud for parsing.',
     parameters: TOOL_PARAMETERS,
     output: {
       schema: {

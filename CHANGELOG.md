@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0 — 2026-12-30
+
+- Parsing mode is now an explicit user decision in the DSH tool; `mode` is required and is no longer silently defaulted to `auto`.
+  - If both free lightweight and precision parsing are feasible, the assistant explains the trade-off and asks which to use.
+  - If only one mode is feasible, it explains why the other is unavailable and asks whether to proceed.
+  - `auto` is only used when the user explicitly delegates the choice.
+  - A mode the user chooses and asks to remember may be reused within the same conversation; it is not persisted across conversations.
+- Updated tool guidance, README files, detail documents, and locale descriptions with the decision protocol.
+- Corrected the documented precise-API page limit to the current observed service enforcement of 200 pages per file, with a note that the official page previously stated 600.
+- Updated validation notes for the real precise-API run and added unit coverage that `mode` is required and the conditional-prompt guidance is present.
+
 ## 0.3.1 — 2026-12-30
 
 - Normalized MinerU's numeric LaTeX superscript footnotes in rendered books.

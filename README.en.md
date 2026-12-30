@@ -11,7 +11,7 @@ MinerU's API itself returns Markdown/JSON (optionally docx/html/latex), not EPUB
 ## Features
 
 - Native DSH background jobs (`mineru-ebook-<id>`), with progress and results visible through `job_output`/`job_list`.
-- Automatic MinerU backend selection: precise official v4 API when `MINERU_API_KEY` is configured; otherwise the free tokenless lightweight Agent API.
+- Explicit parsing-mode confirmation: when the user has not chosen, the assistant explains the free lightweight and precision options and asks before conversion. If only one mode is feasible, it explains why and asks whether to continue. It auto-selects only when the user explicitly says "auto"/"you decide"; a choice the user asks to remember may be reused within the same conversation unless it no longer fits the next file.
 - PDF and Word input: DOCX works with both the free lightweight API and the precise API. Legacy `.doc` requires a token and the precise API, or save it as `.docx` first.
 - Reflowable EPUB by default, optional MOBI6 + KF8 hybrid, or both from one parse.
 - Page-layout cleanup: date-only headings and dates immediately following a title stay with the body, while Calibre page breaks are restricted to `h1` so OCR'd `h2` signatures/subheadings do not become pages. Generated EPUBs are audited spine by spine: genuinely blank, unreferenced pages are removed from the spine, manifest, and ZIP; image-only pages stay; heading-only pages are reported instead of being deleted.
@@ -67,7 +67,7 @@ EPUB is produced when no format is specified. Say "output MOBI" or "both EPUB an
 | `file_path` | required | Local `.pdf`, `.docx`, or legacy `.doc`; relative paths use the session working directory |
 | `format` | `epub` | `epub`, legacy `mobi`, or `both` from one MinerU parse |
 | `output_dir` | Source directory | Directory for the e-book and `<name>_mineru/` assets |
-| `mode` | `auto` | `auto`, `precision`, or `lightweight` MinerU API |
+| `mode` | **required** (after user confirmation) | `auto`, `precision`, or `lightweight`; see the selection rules below |
 | `model` | `vlm` | `vlm` or `pipeline` for precise parsing only |
 | `language` | parse `ch`, metadata `und` | Parsing hint and e-book metadata language; set `en` explicitly for English PDFs |
 | `ocr` | `false` | OCR switch (precise API) |
@@ -77,6 +77,18 @@ EPUB is produced when no format is specified. Say "output MOBI" or "both EPUB an
 | `overwrite` | `false` | Atomically replace existing outputs and asset directory |
 
 If `language` is omitted, parsing uses `ch` (Chinese/English mix) while metadata stays `und`, avoiding mislabelling English books as Chinese. Family hints such as `latin` affect parsing only and keep metadata undetermined.
+
+### Parsing-mode selection rules
+
+The plugin never silently defaults to precision. Before conversion, the assistant checks what is feasible from file size/type, PDF page count, and token availability:
+
+- **Both modes feasible**: explain the trade-off and ask "free lightweight or precision?"
+- **Only precision feasible**: a token is available and the file exceeds a free limit (more than 10 MB, a PDF over 20 pages, or legacy `.doc`). Explain why the free option is unavailable and ask whether to continue with precision; if the PDF exceeds the current 200-page per-file service limit, also explain that it must be split.
+- **Only lightweight feasible**: no token is available, but the file meets the free limits. Explain why precision is unavailable and ask whether to continue with the free option.
+- **Neither feasible**: explain the reason and remedy without starting a conversion.
+- Pass `auto` only when the user explicitly says "auto"/"you decide". A mode the user chose and asked to remember may be reused within the same conversation; if it is infeasible for a new file, explain and ask again instead of switching silently.
+
+"Remember" means reuse in the same conversation; the plugin does not persist a cross-session preference. The actual question and confirmation happen in the assistant before the conversion tool is called.
 
 ### Output
 
@@ -102,11 +114,11 @@ EPUB page auditing only removes truly blank pages that are not referenced by the
 | Flow | `POST /api/v4/file-urls/batch` → signed `PUT` → poll batch results | `POST /api/v1/agent/parse/file` → signed `PUT` → poll `/api/v1/agent/parse/{task_id}` |
 | Result | ZIP with `full.md`, JSON, images | Markdown CDN URL only |
 | Input types | PDF, DOCX, legacy DOC (per official docs) | PDF and DOCX; legacy DOC unsupported |
-| Current documented limits | 200 MB; up to 600 PDF pages | 10 MB; up to 20 PDF pages, text only |
+| Current limits | 200 MB; the service currently enforces 200 pages per file (observed 2026-12; an official page previously stated 600 pages, so trust the service response); tables/formulas/OCR/page ranges available | 10 MB; up to 20 PDF pages; text only, no images |
 
-`auto` uses precise parsing when a token is present; otherwise it uses the lightweight API. DOCX works without a token through the lightweight API. Legacy `.doc` is not in the lightweight API's documented formats, so `auto` without a token explains how to configure a token or resave as `.docx`. Files over 10 MB without a token are rejected before upload. Page-limit errors from MinerU advise configuring a token, narrowing `pages`, or splitting the PDF. `pages` is rejected for Word inputs before upload. Limits may change; see the [official MinerU API documentation](https://mineru.net/apiManage/docs).
+`auto` is used only when the user explicitly says "auto"/"you decide": it uses precise parsing when a token is present, otherwise the lightweight API. DOCX can use the lightweight API without a token when the user selects it. Legacy `.doc` is not in the lightweight API's documented formats; it needs precision with a token, or saving as `.docx` first. Files over 10 MB without a token cannot use the free path. Page-limit errors from MinerU advise configuring a token, narrowing `pages`, or splitting the PDF. `pages` is rejected for Word inputs before upload. Limits may change; see the [official MinerU API documentation](https://mineru.net/apiManage/docs).
 
-**Privacy:** the local PDF or Word document is uploaded in full to MinerU's third-party cloud service for parsing, including on the tokenless path. This is not an offline parser. Do not submit confidential documents without checking your organization's policy.
+**Privacy:** the local PDF or Word document is uploaded in full to MinerU's third-party cloud service for parsing, including when the free lightweight mode is chosen. This is not an offline parser. Do not submit confidential documents without checking your organization's policy.
 
 ## Intended listening workflows
 
@@ -116,17 +128,19 @@ Read-aloud support is controlled by the reading app and account, not by changing
 
 ## Verified scope and limitations
 
-Validated locally on Windows, 2026-12-20:
+Validated locally on Windows (initial validation 2026-12-20; precise API, page cleanup, and footnote cleanup updated 2026-12-30):
 
 - A real tokenless run parsed MinerU's official sample PDF (336,919 bytes), downloaded Markdown, converted it through Calibre, and delivered a ~95 KB reflowable EPUB. Calibre recognized its title and English metadata; converting the EPUB back to text succeeded (~46k characters, with an abstract and table content readable).
 - A Chinese DOCX fixture generated with python-docx (37,760 bytes; headings, bullet list, and a three-column table) was uploaded and parsed through the real tokenless lightweight API, producing a ~72 KB EPUB. Calibre read it back successfully (785 characters); the heading, table header, and closing paragraph were present.
 - A `format: "both"` run delivered valid `.epub` and `.mobi` files from one parse; metadata was readable for both, and the MOBI had `BOOKMOBI` plus a KF8 boundary.
+- A real `MINERU_API_KEY` precise run handled a 535-page scanned Chinese PDF as three parts of at most 200 pages, then merged the results and converted them through Calibre; 75 images were preserved and the resulting EPUB passed the page audit.
 - Unit tests cover default EPUB selection, summary ordering, readable failures, overwrite protection, raw HTML sanitization, image-path restrictions, and archive safety/size limits.
 - Unit tests also cover date-heading normalization, the `h1`-only page-break arguments, EPUB spine auditing, genuinely blank page removal, TOC-linked blank pages, image-only pages, and reporting heading-only pages without deleting them.
+- Unit tests verify that `mode` is required and that the conditional-prompt, same-conversation reuse, and explicit-auto guidance remain in the tool definition.
 
-Not verified:
+Limitations and unverified scope:
 
-- The precise API branch has not been exercised with a real account token, so image downloads, OCR, and quota behavior are untested online. Start with a small image-bearing PDF after adding your token.
+- The plugin does not persist a parsing preference across conversations. A choice the user confirms may be reused within the same conversation, but a new conversation or DSH session must confirm again.
 - Import into the actual WeChat Read client and its TTS membership behavior are outside this plugin; generated files follow standard EPUB/MOBI containers but reader-specific rendering may vary.
 - Lightweight output is text only; Word documents parsed by the lightweight API do not retain images. Formulas stay as MinerU's LaTeX source rather than typeset math; complex layouts can differ across readers. Scanned PDFs without a text layer need OCR from the precise API.
 

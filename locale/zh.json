@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "MinerU PDF / Word 转电子书",
-    "description": "把本地 PDF 或 Word 文档上传到 MinerU 云端解析，再经 Calibre 默认生成可重排的 EPUB（可选旧式 MOBI），同时保留 Markdown 和下载的图片。生成的 EPUB 会校正日期标题、只按 h1 分页，并审计/清理真正空白页；仅标题页会告警而不会被误删。正文中的数字脚注 LaTeX 标记会转成上标，标题和目录中的标记会移除。DOCX 支持轻量/精准 API；旧版 DOC 需 MINERU_API_KEY。未配置 Token 时自动使用免费轻量 API（10 MB 内、仅文本）。",
+    "description": "把本地 PDF 或 Word 文档上传到 MinerU 云端解析，再经 Calibre 默认生成可重排的 EPUB（可选旧式 MOBI），同时保留 Markdown 和下载的图片。解析方式会先由用户确认：两种都可用时询问免费轻量还是精准；只有一种可行时说明原因并确认。生成的 EPUB 会校正日期标题、只按 h1 分页，并审计/清理真正空白页；仅标题页会告警而不会被误删。正文中的数字脚注 LaTeX 标记会转成上标，标题和目录中的标记会移除。未配置 Token 时精准解析不可用，只有选择 auto 才回退免费轻量 API。",
     "detail": "docs/DETAIL.md"
   }
 }
